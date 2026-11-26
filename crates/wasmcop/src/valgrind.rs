@@ -107,9 +107,19 @@ pub fn cache_dir() -> Option<PathBuf> {
 pub fn find_runner() -> Result<PathBuf> {
     let exe = env::current_exe().context("locating the wasmcop binary")?;
     let dir = exe.parent().context("the wasmcop binary has no directory")?;
-    // Test binaries are one level down, in target/release/deps.
-    for candidate in [dir.join("wasmcop-runner"), dir.join("../wasmcop-runner")] {
-        if candidate.exists() {
+    // Cargo puts test binaries in either deps or build/<package>/out.
+    let cargo_profile = if dir.ends_with("out") {
+        dir.ancestors()
+            .skip(2)
+            .take(2)
+            .find(|build| build.ends_with("build"))
+            .and_then(Path::parent)
+    } else {
+        None
+    };
+    for directory in [Some(dir), dir.parent(), cargo_profile].into_iter().flatten() {
+        let candidate = directory.join("wasmcop-runner");
+        if candidate.is_file() {
             return Ok(candidate);
         }
     }
